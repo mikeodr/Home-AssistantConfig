@@ -47,7 +47,7 @@ automation:
                   label_id: disable_for_cleaners
 
   - alias: Enable Cleaners Lock Code
-    id: lock_enable_cleaner_code
+    id: 262e422f-f615-4cab-adeb-04b824806854
     mode: queued
     trigger:
       - platform: calendar
@@ -72,13 +72,20 @@ automation:
             - condition: trigger
               id: set_lock
           sequence:
+            - action: matter.set_lock_credential
+              target:
+                entity_id: lock.front_door
+              data:
+                credential_type: pin
+                credential_index: 15
+                credential_data: !secret cleaners_door_code
+              response_variable: set_result
             - service: zwave_js.set_lock_usercode
               data:
                 code_slot: "15"
                 usercode: !secret cleaners_door_code
               target:
                 entity_id:
-                  - lock.front_door
                   - lock.side_door
             - service: notify.mobile_app_michaels_iphone
               data:
@@ -92,12 +99,17 @@ automation:
             - condition: trigger
               id: clear_lock
           sequence:
+            - action: matter.clear_lock_credential
+              data:
+                credential_type: pin
+                credential_index: 15
+              target:
+                entity_id: lock.front_door
             - service: zwave_js.clear_lock_usercode
               data:
                 code_slot: "15"
               target:
                 entity_id:
-                  - lock.front_door
                   - lock.side_door
             - service: notify.mobile_app_michaels_iphone
               data:
