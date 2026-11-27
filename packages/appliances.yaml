@@ -3,7 +3,7 @@ automation:
     id: appliances_water_softener_salt_bin_low
     triggers:
       - platform: numeric_state
-        entity_id: sensor.salt_sensor_salt_level
+        entity_id: sensor.salt_bin_salt_level
         below: 20
         for:
           hours: 24
@@ -11,13 +11,13 @@ automation:
         at: "10:30:00"
     conditions:
       - condition: numeric_state
-        entity_id: sensor.salt_sensor_salt_level
+        entity_id: sensor.salt_bin_salt_level
         below: 20
     actions:
       - service: notify.mobile_app_michaels_iphone
         data:
           title: "Water Softener Salt Low"
-          message: "{{ states('sensor.salt_sensor_salt_level') | round(2) }}% / {{ states('sensor.salt_sensor_vl53l0x_distance') | round(2) }}m"
+          message: "{{ states('sensor.salt_bin_salt_level') | round(2) }}% / {{ states('sensor.salt_bin_vl53l0x_raw_distance') | round(2) }}m"
           data:
             tag: "water-softener-salt-low"
 
@@ -25,7 +25,7 @@ automation:
     id: 24c1fbfc-9076-4099-a890-b78314decfd3
     trigger:
       - platform: numeric_state
-        entity_id: sensor.salt_sensor_vl53l0x_distance
+        entity_id: sensor.salt_bin_vl53l0x_raw_distance
         below: 0.30
         for:
           hours: 1
@@ -33,7 +33,7 @@ automation:
       - service: notify.mobile_app_michaels_iphone
         data:
           title: "Water Softener ToF Sensor Alert"
-          message: "Distance reading is {{ states('sensor.salt_sensor_vl53l0x_distance') | round(2) }}m, which may indicate dirty optics. Please check the sensor."
+          message: "Distance reading is {{ states('sensor.salt_bin_vl53l0x_raw_distance') | round(2) }}m, which may indicate dirty optics. Please check the sensor."
           data:
             tag: "water-softener-tof-optics-dirty"
             push:
