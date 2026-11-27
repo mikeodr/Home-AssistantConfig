@@ -33,7 +33,7 @@ automation:
         state: "on"
       - condition: time
         after: "06:00:00"
-        before: "16:00:00"
+        before: "16:30:00"
     action:
       - choose:
           - conditions:
@@ -62,7 +62,7 @@ automation:
                     entity_id: input_datetime.pickup_girls_reminder
                   data:
                     date: "{{ now().strftime('%Y-%m-%d') }}"
-                    time: "15:45:00"
+                    time: "16:00:00"
           - conditions:
               - condition: trigger
                 id: pickup_reminder
