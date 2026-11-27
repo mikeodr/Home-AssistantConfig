@@ -359,7 +359,6 @@ automation:
     trigger:
       - platform: state
         entity_id:
-          - binary_sensor.front_door_lock_jammed
           - binary_sensor.side_door_lock_jammed
         from: "off"
         to: "on"
@@ -385,7 +384,6 @@ automation:
     conditions:
       - condition: state
         entity_id:
-          - binary_sensor.front_door_lock_jammed
           - binary_sensor.side_door_lock_jammed
         match: any
         state: "on"
