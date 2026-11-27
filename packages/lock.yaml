@@ -19,7 +19,7 @@ automation:
         message: >
           {% set user_slot = trigger.event.data.parameters.userId %}
           {% if user_slot == 1 %}
-          {% set user = "Mike" %}
+          {% set user = "Family" %}
           {% elif user_slot == 2 %}
           {% set user = "Dad" %}
           {% elif user_slot == 3 %}
