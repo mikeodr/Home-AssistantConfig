@@ -226,7 +226,10 @@ automation:
             sequence:
               - service: light.turn_on
                 target:
-                  area_id: basement
+                  floor_id: basement
+                  exclude:
+                    entity_id:
+                      - light.apollo_msr_2_b30714_rgb_light
           - conditions:
               - condition: trigger
                 id: turn_off
@@ -234,6 +237,12 @@ automation:
               - service: light.turn_off
                 target:
                   floor_id: basement
+              - action: light.turn_off
+                target:
+                  floor_id: basement
+                  exclude:
+                    entity_id:
+                      - light.apollo_msr_2_b30714_rgb_light
               - service: switch.turn_off
                 entity_id: switch.basement_space_heater
 
@@ -400,6 +409,10 @@ automation:
         to: "off"
         for:
           minutes: 10
+    conditions:
+      - condition: state
+        entity_id: input_boolean.basement_auto_lights
+        state: "on"
     actions:
       - action: light.turn_off
         data:
