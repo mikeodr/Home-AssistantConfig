@@ -2,6 +2,10 @@ input_boolean:
   basement_auto_lights:
     name: Basement Auto Lights
     icon: mdi:lightbulb-auto
+  # Used by Adaptive Cover Pro custom position slot to hold side shades closed
+  basement_side_shades_hold:
+    name: Basement Side Shades Hold Closed
+    icon: mdi:blinds
 
 timer:
   basement_lights_off:
@@ -214,7 +218,7 @@ automation:
         type: action
         subtype: down_double
         id: turn_off
-    action:
+    actions:
       - choose:
           - conditions:
               - condition: trigger
@@ -232,6 +236,65 @@ automation:
                   floor_id: basement
               - service: switch.turn_off
                 entity_id: switch.basement_space_heater
+
+  - alias: Manual basement blinds control
+    id: 2ffe24a4-f1d1-48b2-8a9b-0c8ce1459223
+    triggers:
+      # Basement Stairs
+      - trigger: device
+        domain: mqtt
+        device_id: db7cbb2e9f9508cfb87c54e915766ff3
+        type: action
+        subtype: up_triple
+        id: open_cover
+      - trigger: device
+        domain: mqtt
+        device_id: db7cbb2e9f9508cfb87c54e915766ff3
+        type: action
+        subtype: down_triple
+        id: close_cover
+      # Basement Room
+      - trigger: device
+        domain: mqtt
+        device_id: e3bc901892c55fbcaa6dd42876632c35
+        type: action
+        subtype: up_triple
+        id: open_cover
+      - trigger: device
+        domain: mqtt
+        device_id: e3bc901892c55fbcaa6dd42876632c35
+        type: action
+        subtype: down_triple
+        id: close_cover
+      # Basement Hall
+      - trigger: device
+        domain: mqtt
+        device_id: 4fd03b2b6cc39b1cc034f88e88f749d6
+        type: action
+        subtype: up_triple
+        id: open_cover
+      - trigger: device
+        domain: mqtt
+        device_id: 4fd03b2b6cc39b1cc034f88e88f749d6
+        type: action
+        subtype: down_triple
+        id: close_cover
+    actions:
+      - choose:
+          - conditions:
+              - condition: trigger
+                id: open_cover
+            sequence:
+              - service: cover.open_cover
+                target:
+                  area_id: basement
+          - conditions:
+              - condition: trigger
+                id: close_cover
+            sequence:
+              - service: cover.close_cover
+                target:
+                  area_id: basement
 
   - alias: Basement Space Heater Control
     id: basement_space_heater_control
@@ -349,11 +412,13 @@ automation:
     triggers:
       - platform: sun
         event: sunset
-        offset: "00:15:00"
+        offset: "00:20:00"
       - platform: state
         entity_id: alarm_control_panel.alarmo
         to: "armed_night"
     actions:
+      - service: input_boolean.turn_on
+        entity_id: input_boolean.basement_side_shades_hold
       - service: cover.close_cover
         entity_id: cover.basement_shades
 
@@ -375,4 +440,8 @@ automation:
         state: "on"
     actions:
       - service: cover.open_cover
-        entity_id: cover.basement_shades
+        entity_id:
+          - cover.basement_back_left_cover
+          - cover.basement_back_right_cover
+      - service: input_boolean.turn_off
+        entity_id: input_boolean.basement_side_shades_hold
