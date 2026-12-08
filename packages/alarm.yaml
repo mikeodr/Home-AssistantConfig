@@ -152,7 +152,7 @@ automation:
           entity_id: alarm_control_panel.alarmo
 
   - alias: Lock all doors when alarm armed
-    id: alarm_lock_all_doors_armed
+    id: cd5bebc0-f7b6-4026-88a4-16b5f8d2c4d9
     trigger:
       - platform: state
         entity_id: alarm_control_panel.alarmo
