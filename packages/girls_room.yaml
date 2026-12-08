@@ -852,11 +852,16 @@ automation:
               - condition: trigger
                 id: stop_yoto_playing
             sequence:
-              - action: media_player.media_stop
-                target:
-                  entity_id:
-                    - media_player.bedroom_player
-                    - media_player.merry_and_vivs_player
+              # Only target Yotos that are online to avoid missing-entity warnings
+              - variables:
+                  yotos: >-
+                    {{ ['media_player.bedroom_player', 'media_player.merry_and_vivs_player']
+                       | select('has_value') | list }}
+              - if: "{{ yotos | count > 0 }}"
+                then:
+                  - action: media_player.media_stop
+                    target:
+                      entity_id: "{{ yotos }}"
 
   - alias: Turn off hall lights door open
     id: girls_hall_lights_off_door_open
@@ -995,6 +1000,8 @@ automation:
 
   - alias: Auto sleep timer for Yotos overnight
     id: girls_yoto_auto_sleep_players_overnight
+    # One run per playback session; parallel so each player gets its own timer
+    mode: parallel
     triggers:
       - platform: state
         entity_id:
@@ -1006,16 +1013,15 @@ automation:
         after: "23:00:00"
         before: "06:00:00"
     actions:
-      - action: number.set_value
-        data:
-          value: 900 # 30 minutes in seconds
-        target:
-          entity_id: >
-            {% if trigger.entity_id == "media_player.bedroom_player" %}
-              number.bedroom_player_sleep_timer_seconds_remaining
-            {% else %}
-              number.merry_and_vivs_player_sleep_timer_seconds_remaining
-            {% endif %}
+      # Ends early if playback stops/pauses on its own; a new play starts a fresh timer
+      - wait_template: "{{ not is_state(trigger.entity_id, 'playing') }}"
+        timeout:
+          minutes: 30
+      - if: "{{ not wait.completed and is_state(trigger.entity_id, 'playing') }}"
+        then:
+          - action: media_player.media_stop
+            target:
+              entity_id: "{{ trigger.entity_id }}"
 
   - alias: Yoto Player Turn off automatically
     id: girls_yoto_auto_off
@@ -1029,11 +1035,16 @@ automation:
         timeout:
           minutes: 90
         continue_on_timeout: false
-      - action: media_player.media_stop
-        target:
-          entity_id:
-            - media_player.bedroom_player
-            - media_player.merry_and_vivs_player
+      # Only target Yotos that are online to avoid missing-entity warnings
+      - variables:
+          yotos: >-
+            {{ ['media_player.bedroom_player', 'media_player.merry_and_vivs_player']
+               | select('has_value') | list }}
+      - if: "{{ yotos | count > 0 }}"
+        then:
+          - action: media_player.media_stop
+            target:
+              entity_id: "{{ yotos }}"
 
   - alias: Turn off lights and music when asleep
     id: 22925104-7521-4775-9701-1b63d4bf912b
