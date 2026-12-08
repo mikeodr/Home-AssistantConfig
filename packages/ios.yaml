@@ -131,7 +131,6 @@ template:
       - unique_id: ios_main_status_body2
         name: "iOS Watch Complication Body 2"
         state: >-
-          📺{{ states('sensor.mikeflix') }}
           {%- if is_state('binary_sensor.washer_status', 'on') -%}
           |🧺
           {%- endif -%}
