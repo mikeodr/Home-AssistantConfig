@@ -131,9 +131,7 @@ template:
       - unique_id: ios_main_status_body2
         name: "iOS Watch Complication Body 2"
         state: >-
-          {%- if is_state('binary_sensor.washer_status', 'on') -%}
-          |🧺
-          {%- endif -%}
+          {{ '🧺' if is_state('binary_sensor.washer_status', 'on') else '' }}
 
 automation:
   - alias: Update Complications On Specific State changes

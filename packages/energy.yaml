@@ -23,25 +23,17 @@ template:
         unique_id: energy_hydro_tou_rate
         icon: mdi:currency-usd
         unit_of_measurement: CAD/kWh
-        availability: >-
-          {% set tou = states('sensor.current_hydro_time_of_use_state') %}
+        # Renders none (-> unknown) instead of an empty string when the TOU
+        # period or its REST rate sensor isn't ready, avoiding validator errors
+        state: >-
           {% set src = {
             'Ultra-Low Overnight': 'sensor.enova_hydro_ultra_low_overnight',
             'Weekend Off-peak': 'sensor.enova_hydro_weekend_off_peak_rate',
             'Mid-peak': 'sensor.enova_hydro_mid_peak_rate',
             'On-peak': 'sensor.enova_hydro_on_peak_rate'
           } %}
-          {{ tou in src and is_number(states(src[tou])) }}
-        state: >-
-          {% if states('sensor.current_hydro_time_of_use_state') == 'Ultra-Low Overnight' %}
-            {{ states('sensor.enova_hydro_ultra_low_overnight') }}
-          {% elif states('sensor.current_hydro_time_of_use_state') == 'Weekend Off-peak' %}
-            {{ states('sensor.enova_hydro_weekend_off_peak_rate') }}
-          {% elif states('sensor.current_hydro_time_of_use_state') == 'Mid-peak' %}
-            {{ states('sensor.enova_hydro_mid_peak_rate') }}
-          {% elif states('sensor.current_hydro_time_of_use_state') == 'On-peak' %}
-            {{ states('sensor.enova_hydro_on_peak_rate') }}
-          {% endif %}
+          {% set tou = states('sensor.current_hydro_time_of_use_state') %}
+          {{ states(src[tou]) | float(none) if tou in src else none }}
 
 sensor:
   - platform: rest
