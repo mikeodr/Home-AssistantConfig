@@ -90,6 +90,9 @@ automation:
             - action: cover.close_cover
               target:
                 floor_id: top_floor
+            - action: input_boolean.turn_off
+              target:
+                entity_id: input_boolean.upstairs_blinds_open
         - conditions:
             - condition: trigger
               id: open_blinds
@@ -97,6 +100,15 @@ automation:
             - action: cover.open_cover
               target:
                 floor_id: top_floor
+                exclude:
+                  entity_id:
+                      - cover.front_bedroom_cover
+                      - cover.girls_room_cover
+                      - cover.stairs_lower_cover
+                      - cover.stairs_upper_cover
+            - action: input_boolean.turn_on
+              target:
+                entity_id: input_boolean.upstairs_blinds_open
 
   - alias: Close Stairs Blinds at Girls Bedtime
     id: 56d26278-744b-4383-9b91-600fb8bbcc39
