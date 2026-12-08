@@ -13,6 +13,26 @@ timer:
     duration: 00:10:00
     restore: true
 
+template:
+  - binary_sensor:
+      - name: "Basement Sun Glare Active"
+        unique_id: basement_sun_glare_active
+        delay_off:
+          minutes: 10
+        state: >
+          {% set elev = state_attr('sun.sun', 'elevation') | float(0) %}
+          {% set irr = states('sensor.outside_tempest_irradiance') | float(0) %}
+          {% set indoor_lux = states('sensor.apollo_msr_2_b30714_ltr390_light') | float(0) %}
+          {% set low = [30, [70, (120 * sin(elev * pi / 180)) | round(0)] | min] | max %}
+          {% set high = [45, [95, (170 * sin(elev * pi / 180)) | round(0)] | min] | max %}
+          {% if indoor_lux > 15 or irr > high %}
+            true
+          {% elif irr < low %}
+            false
+          {% else %}
+            {{ this.state == 'on' }}
+          {% endif %}
+
 automation:
   - alias: Basement Auto Lights Enable/Disable
     id: 643e3840-0a08-4883-a940-4a6f1b957387
@@ -22,17 +42,49 @@ automation:
         domain: mqtt
         device_id: e3bc901892c55fbcaa6dd42876632c35
         type: action
-        subtype: config_double
+        subtype: up_single
         id: disable_auto
-      # Basement Hall
+        # Basement Room
+      - trigger: device
+        domain: mqtt
+        device_id: e3bc901892c55fbcaa6dd42876632c35
+        type: action
+        subtype: down_single
+        id: disable_auto
+        # Basement Hall
       - trigger: device
         domain: mqtt
         device_id: 4fd03b2b6cc39b1cc034f88e88f749d6
         type: action
-        subtype: config_double
+        subtype: up_single
         id: disable_auto
+        # Basement Hall
+      - trigger: device
+        domain: mqtt
+        device_id: 4fd03b2b6cc39b1cc034f88e88f749d6
+        type: action
+        subtype: down_single
+        id: disable_auto
+      # Basement Stairs
+      # - trigger: device
+      #   domain: mqtt
+      #   device_id: db7cbb2e9f9508cfb87c54e915766ff3
+      #   type: action
+      #   subtype: up_single
+      #   id: disable_auto
+      # - trigger: device
+      #   domain: mqtt
+      #   device_id: db7cbb2e9f9508cfb87c54e915766ff3
+      #   type: action
+      #   subtype: down_single
+      #   id: disable_auto
       - platform: time
         at: "00:00:00"
+        id: enable_auto
+      - platform: state
+        entity_id: alarm_control_panel.alarmo
+        from: "armed_night"
+        to: "disarmed"
         id: enable_auto
     action:
       - choose:
@@ -83,87 +135,96 @@ automation:
       - service: light.turn_on
         entity_id: light.basement_hall
 
+  # Room presence turns room lights on; the whole basement turns off
+  # 10 min (timer) after it is fully empty. Disabled by manual switch use.
   - alias: Basement Light Presence Control
     id: 4d5f4993-7ff3-4473-9917-615148d7d676
     trace:
       stored_traces: 30
     mode: queued
-    trigger:
-      - platform: state
+    triggers:
+      - trigger: state
         entity_id: binary_sensor.group_basement_presence
         from: "off"
         to: "on"
-        id: lights_on
-      - platform: state
+        id: room_occupied
+      - trigger: state
         entity_id: sensor.basement_fp1_presence_event
         to:
           - "enter"
           - "approach"
-        id: lights_on
-      - platform: state
-        entity_id: binary_sensor.group_basement_presence
+        id: room_occupied
+      - trigger: state
+        entity_id: binary_sensor.full_basement_presence
+        from: "on"
         to: "off"
-        id: timer_start
-      - platform: event
+        id: basement_empty
+      - trigger: state
+        entity_id: binary_sensor.full_basement_presence
+        from: "off"
+        to: "on"
+        id: basement_occupied
+      - trigger: event
         event_type: timer.finished
         event_data:
           entity_id: timer.basement_lights_off
-        id: timer_lights_off
+        id: timer_finished
     conditions:
       - condition: state
         entity_id: input_boolean.basement_auto_lights
         state: "on"
-    action:
-      choose:
-        - conditions:
-            - condition: trigger
-              id: lights_on
-            - condition: template
-              value_template: >
-                {% if trigger.entity_id == 'binary_sensor.group_basement_presence' and trigger.from_state is not none %}
-                  {{ trigger.from_state.state == 'off'
-                     and (as_timestamp(trigger.to_state.last_changed) - as_timestamp(trigger.from_state.last_changed)) >= 360 }}
-                {% else %}
-                  {{ is_state('binary_sensor.group_basement_presence', 'off')
-                     and (as_timestamp(now()) - as_timestamp(states.binary_sensor.group_basement_presence.last_changed)) >= 360 }}
-                {% endif %}
-            - not:
-                - condition: state
-                  entity_id: media_player.basement
-                  state: "playing"
-          sequence:
-            - service: timer.cancel
-              target:
-                entity_id: timer.basement_lights_off
-            - if:
-                - condition: state
-                  entity_id: light.basement_room
-                  state: "off"
-              then:
-                - service: light.turn_on
-                  target:
-                    label_id: basement_room_lights
-                  data:
-                    transition: 3
-        - conditions:
-            - condition: trigger
-              id: timer_start
-            - condition: state
-              entity_id: light.basement_lights
-              state: "on"
-          sequence:
-            - service: timer.start
-              entity_id: timer.basement_lights_off
-        - conditions:
-            - condition: trigger
-              id: timer_lights_off
-            - condition: state
-              entity_id: binary_sensor.group_basement_presence
-              state: "off"
-          sequence:
-            - service: light.turn_off
-              target:
-                label_id: basement_lights
+    actions:
+      - choose:
+          - conditions:
+              - condition: trigger
+                id: room_occupied
+              - condition: state
+                entity_id: light.basement_room
+                state: "off"
+              - not:
+                  - condition: state
+                    entity_id: media_player.basement
+                    state: "playing"
+            sequence:
+              - action: timer.cancel
+                target:
+                  entity_id: timer.basement_lights_off
+              - action: light.turn_on
+                target:
+                  floor_id: basement
+                  exclude:
+                    entity_id:
+                      - light.home_assistant_voice_092541_led_ring
+                      - light.apollo_msr_2_b30714_rgb_light
+                      - light.basement_storage
+                data:
+                  transition: 3
+          - conditions:
+              - condition: trigger
+                id: basement_occupied
+            sequence:
+              - action: timer.cancel
+                target:
+                  entity_id: timer.basement_lights_off
+          - conditions:
+              - condition: trigger
+                id: basement_empty
+            sequence:
+              - action: timer.start
+                target:
+                  entity_id: timer.basement_lights_off
+          - conditions:
+              - condition: trigger
+                id: timer_finished
+              - condition: state
+                entity_id: binary_sensor.full_basement_presence
+                state: "off"
+            sequence:
+              - action: light.turn_off
+                target:
+                  label_id: basement_lights
+                data:
+                  transition: 90
 
   - alias: Basement Lights off Night
     id: basement_night_auto_off
@@ -229,20 +290,16 @@ automation:
                   floor_id: basement
                   exclude:
                     entity_id:
+                      - light.home_assistant_voice_092541_led_ring
                       - light.apollo_msr_2_b30714_rgb_light
+                      - light.basement_storage
           - conditions:
               - condition: trigger
                 id: turn_off
             sequence:
-              - service: light.turn_off
-                target:
-                  floor_id: basement
               - action: light.turn_off
                 target:
                   floor_id: basement
-                  exclude:
-                    entity_id:
-                      - light.apollo_msr_2_b30714_rgb_light
               - service: switch.turn_off
                 entity_id: switch.basement_space_heater
 
@@ -376,9 +433,6 @@ automation:
       - choose:
           - conditions:
               - condition: state
-                entity_id: input_boolean.basement_auto_lights
-                state: "on"
-              - condition: state
                 entity_id: group.adults
                 state: "home"
               - condition: state
@@ -398,28 +452,6 @@ automation:
               - service: light.turn_off
                 entity_id: light.basement_stairs
 
-  - alias: Basement Lights off when fully unoccupised
-    id: e7e9dbe0-fb22-4dbe-bd0c-cbebb854339a
-    mode: single
-    triggers:
-      - trigger: state
-        entity_id:
-          - binary_sensor.full_basement_presence
-        from: "on"
-        to: "off"
-        for:
-          minutes: 10
-    conditions:
-      - condition: state
-        entity_id: input_boolean.basement_auto_lights
-        state: "on"
-    actions:
-      - action: light.turn_off
-        data:
-          transition: 90
-        target:
-          label_id: basement_lights
-
   - alias: Close basement blinds at night
     id: 18833ebe-05f7-46c9-a457-9a8aaef4e67b
     triggers:
@@ -430,6 +462,8 @@ automation:
         entity_id: alarm_control_panel.alarmo
         to: "armed_night"
     actions:
+      - service: input_boolean.turn_off
+        entity_id: input_boolean.upstairs_blinds_open
       - service: input_boolean.turn_on
         entity_id: input_boolean.basement_side_shades_hold
       - service: cover.close_cover
