@@ -78,6 +78,11 @@ automation:
         device_id: 1cb9a601720330d677b308f3d186b9ff
         type: action
         subtype: single
+      - trigger: device
+        domain: mqtt
+        device_id: 065cee6675db9c0d0e3626a6593f9235
+        type: action
+        subtype: down_double
     actions:
       - service: homeassistant.toggle
         entity_id:
