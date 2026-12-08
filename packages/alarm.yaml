@@ -2,7 +2,7 @@ template:
   - binary_sensor:
       - default_entity_id: binary_sensor.guests_present
         name: Guests Home
-        state: "{{ (states('sensor.coreguest') | int) > 0 or states('input_boolean.guests_present') }}"
+        state: "{{ states('sensor.coreguest_clients') | int(0) > 0 or is_state('input_boolean.guests_present', 'on') }}"
         unique_id: afa129d8-36e6-4e22-84c0-cae6c7b9fb4c
   - binary_sensor:
       - default_entity_id: binary_sensor.armed_vacation

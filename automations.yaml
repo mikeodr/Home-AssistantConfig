@@ -239,15 +239,6 @@
       include_entity_off_end_option: entity_off_enabled
       entity_off_end:
       - switch.garage_battery
-- id: '1784330652386'
-  alias: Turn on Casper Glow and pause at nightlight level
-  description: ''
-  use_blueprint:
-    path: homeassistant/casper_glow_turn_on_pause_nightlight.yaml
-    input:
-      glow_device: cbf1607e6868e63a559dda8bbd5376b7
-      bedtime: '19:00:00'
-      pause_at_remaining: 3
 - id: '1793216599032'
   alias: SolarEdge Failure Notification
   description: ''

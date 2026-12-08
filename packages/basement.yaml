@@ -103,6 +103,8 @@ automation:
 
   - alias: Basement Hall Light on pir entrance
     id: basement_light_on_pir_entrance
+    mode: single
+    max_exceeded: silent
     triggers:
       - platform: state
         entity_id: binary_sensor.basement_stairs_motion_occupancy

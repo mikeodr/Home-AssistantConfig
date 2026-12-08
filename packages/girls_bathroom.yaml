@@ -95,6 +95,7 @@ automation:
 
   - alias: Girls Bathroom Night Light Timer Control
     id: girls_bathroom_night_light_timer_control
+    mode: queued
     triggers:
       - platform: state
         entity_id: binary_sensor.bathroom_night_light_occupancy
