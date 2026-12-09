@@ -239,6 +239,13 @@
       include_entity_off_end_option: entity_off_enabled
       entity_off_end:
       - switch.garage_battery
+      include_watchdog: enable_watchdog
+      watchdog_timeframe:
+        hours: 6
+        minutes: 0
+        seconds: 0
+      watchdog_notify_device:
+      - 0f1add8ea641663a2bd8ac41e3f65e77
 - id: '1793216599032'
   alias: SolarEdge Failure Notification
   description: ''
