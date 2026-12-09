@@ -1,0 +1,61 @@
+automation:
+  - alias: "Parcel: daily morning summary"
+    id: 4ccdbb3f-6835-4b74-b4fc-759bd3e459bf
+    mode: single
+    triggers:
+      - trigger: time
+        at: "08:00:00"
+    conditions:
+      - condition: numeric_state
+        entity_id: sensor.parcel_aggregator_incoming_parcels
+        above: 0
+    actions:
+      - action: notify.mobile_app_michaels_iphone
+        data:
+          title: "Parcels today"
+          message: >-
+            {% set by_carrier = state_attr('sensor.parcel_aggregator_incoming_parcels', 'by_carrier') or {} %}
+            {% set parcels = state_attr('sensor.parcel_aggregator_incoming_parcels', 'parcels') or [] %}
+            {%- for carrier, count in by_carrier.items() %}
+            {{ carrier }}: {{ count }}
+            {%- set senders = parcels | selectattr('carrier', 'eq', carrier)
+                                      | map(attribute='sender')
+                                      | reject('none')
+                                      | list %}
+            {%- if senders %}
+              • {{ senders | join('
+              • ') }}
+            {%- endif %}
+            {%- endfor %}
+
+  - alias: Parcel delivered
+    id: bb5070d1-7fb9-4e84-9336-b1660ec8d5b2
+    mode: queued
+    triggers:
+      - trigger: event
+        event_type: parcel_aggregator_parcel_delivered
+    variables:
+      parcel: "{{ trigger.event.data }}"
+      # The aggregator strips the carrier `raw` payload (and with it Amazon's
+      # `delivery_photo_entity_id`), so find the Amazon proof-of-delivery
+      # image entity by barcode instead. Empty when there is no photo.
+      photo: >-
+        {% set code = parcel.barcode | slugify %}
+        {{ integration_entities('amazon_orders')
+           | select('match', 'image\.')
+           | select('search', '_' ~ code ~ '$')
+           | first | default('', true) }}
+    actions:
+      - service: notify.adults
+        data:
+          title: "Parcel Delivered"
+          message: >-
+            {{ parcel.carrier | default('A') }} parcel
+            {%- if parcel.sender %} from {{ parcel.sender }}{% endif %}
+            {%- if parcel.contents %} ({{ parcel.contents }}){% endif %} was delivered
+            {%- if parcel.pickup and parcel.pickup_point %} to {{ parcel.pickup_point }}{% endif %}.
+          data:
+            url: "{{ parcel.url | default('', true) }}"
+            image: "{{ '/api/image_proxy/' ~ photo if photo else '' }}"
+            tag: "parcel-delivered-{{ parcel.barcode }}"
+            group: "parcel-delivered"
