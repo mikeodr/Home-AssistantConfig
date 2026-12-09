@@ -304,8 +304,7 @@ automation:
           - conditions:
               - or:
                   - condition: numeric_state
-                    entity_id: weather.tomorrow_io_home_nowcast
-                    attribute: temperature
+                    entity_id: sensor.outside_tempest_temperature
                     above: 18
                   - condition: numeric_state
                     entity_id: sensor.girls_room_temperature #Actual Room Temp

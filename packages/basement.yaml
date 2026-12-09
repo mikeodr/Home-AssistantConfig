@@ -401,7 +401,7 @@ automation:
                       - "winter"
                       - "autumn"
                   - condition: numeric_state
-                    entity_id: sensor.kitchener_waterloo_temperature
+                    entity_id: sensor.outside_tempest_temperature
                     below: 10
             sequence:
               - service: switch.turn_on
