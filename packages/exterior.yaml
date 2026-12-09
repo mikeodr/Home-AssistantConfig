@@ -271,9 +271,6 @@ automation:
         entity_id: sun.sun
         attribute: elevation
         below: 0.25
-      - not:
-          - condition: template
-            value_template: "{{ now().month not in [9, 10] }}"
     action:
       - service: light.turn_on
         entity_id: light.exterior_lights
