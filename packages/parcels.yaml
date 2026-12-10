@@ -45,6 +45,12 @@ automation:
            | select('match', 'image\.')
            | select('search', '_' ~ code ~ '$')
            | first | default('', true) }}
+      notify_data: >-
+        {% set d = {'tag': 'parcel-delivered-' ~ parcel.barcode,
+                    'group': 'parcel-delivered'} %}
+        {% if photo %}{% set d = dict(d, image='/api/image_proxy/' ~ photo) %}{% endif %}
+        {% if parcel.url %}{% set d = dict(d, url=parcel.url) %}{% endif %}
+        {{ d }}
     actions:
       - service: notify.adults
         data:
@@ -54,8 +60,4 @@ automation:
             {%- if parcel.sender %} from {{ parcel.sender }}{% endif %}
             {%- if parcel.contents %} ({{ parcel.contents }}){% endif %} was delivered
             {%- if parcel.pickup and parcel.pickup_point %} to {{ parcel.pickup_point }}{% endif %}.
-          data:
-            url: "{{ parcel.url | default('', true) }}"
-            image: "{{ '/api/image_proxy/' ~ photo if photo else '' }}"
-            tag: "parcel-delivered-{{ parcel.barcode }}"
-            group: "parcel-delivered"
+          data: "{{ notify_data }}"
