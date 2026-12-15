@@ -96,8 +96,6 @@ homekit:
         # Nursery
         - switch.nursery_white_noise
         - switch.nap_mode
-        # Front Bedroom
-        - switch.spare_bedroom_fan
         # Bedroom
         - switch.main_bed_white_noise
         - sensor.bedroom_temperature
