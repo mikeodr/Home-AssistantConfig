@@ -22,17 +22,18 @@ template:
         state: >
           {% set elev = state_attr('sun.sun', 'elevation') | float(0) %}
           {% set irr = states('sensor.outside_tempest_irradiance') | float(0) %}
-          {% set indoor_lux = states('sensor.apollo_msr_2_b30714_ltr390_light') | float(0) %}
-          {% set low = [30, [70, (120 * sin(elev * pi / 180)) | round(0)] | min] | max %}
-          {% set high = [45, [95, (170 * sin(elev * pi / 180)) | round(0)] | min] | max %}
-          {% if indoor_lux > 15 or irr > high %}
+          {% set indoor_lux = states('sensor.apollo_msr_2_b30714_ltr390_light') | float(none) %}
+          {% set low = [60, [85, (180 * sin(elev * pi / 180)) | round(0)] | min] | max %}
+          {% set high_fallback = [85, [130, (240 * sin(elev * pi / 180)) | round(0)] | min] | max %}
+          {% if indoor_lux is not none and indoor_lux > 15 %}
+            true
+          {% elif indoor_lux is none and irr > high_fallback %}
             true
           {% elif irr < low %}
             false
           {% else %}
             {{ this.state == 'on' }}
           {% endif %}
-
 automation:
   - alias: Basement Auto Lights Enable/Disable
     id: 643e3840-0a08-4883-a940-4a6f1b957387
