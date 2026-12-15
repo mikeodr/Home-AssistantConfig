@@ -2,22 +2,20 @@ automation:
   - alias: Water Softener Salt Bin Low
     id: appliances_water_softener_salt_bin_low
     triggers:
-      - platform: numeric_state
-        entity_id: sensor.salt_bin_salt_level
-        below: 20
-        for:
-          hours: 24
+      - platform: state
+        entity_id: binary_sensor.salt_bin_low_salt
+        to: "on"
       - platform: time
         at: "10:30:00"
-    conditions:
-      - condition: numeric_state
-        entity_id: sensor.salt_bin_salt_level
-        below: 20
+    condition:
+      - condition: state
+        entity_id: binary_sensor.salt_bin_low_salt
+        state: "on"
     actions:
       - service: notify.mobile_app_michaels_iphone
         data:
           title: "Water Softener Salt Low"
-          message: "{{ states('sensor.salt_bin_salt_level') | round(2) }}% / {{ states('sensor.salt_bin_vl53l0x_raw_distance') | round(2) }}m"
+          message: "{{ states('sensor.salt_sensor_salt_level') | round(2, default='?') }}% / {{ states('sensor.salt_bin_vl53l0x_raw_distance') | round(2, default='?') }}m"
           data:
             tag: "water-softener-salt-low"
 
