@@ -1,32 +1,53 @@
 automation:
-  - alias: "Parcel: daily morning summary"
+  - alias: "Parcel: out for delivery"
     id: 4ccdbb3f-6835-4b74-b4fc-759bd3e459bf
-    mode: single
+    mode: queued
     triggers:
       - trigger: time
-        at: "08:00:00"
+        at: "09:00:00"
+        id: summary
+      # A parcel going out for delivery after the 9am summary (until 18:00).
+      - trigger: event
+        event_type: parcel_aggregator_parcel_status_changed
+        event_data:
+          new_status: out_for_delivery
+        id: out_for_delivery
+    variables:
+      # The aggregator fires the event before its sensor necessarily refreshes,
+      # so merge the triggering parcel in rather than relying on the sensor.
+      out_for_delivery: >-
+        {%- set parcels = (state_attr('sensor.parcel_aggregator_incoming_parcels', 'parcels') or [])
+           | selectattr('status', 'eq', 'out_for_delivery') | list -%}
+        {%- if trigger.id == 'out_for_delivery' %}
+          {%- set parcels = (parcels | rejectattr('barcode', 'eq', trigger.event.data.barcode) | list)
+             + [trigger.event.data] -%}
+        {%- endif -%}
+        {{ parcels }}
     conditions:
-      - condition: numeric_state
-        entity_id: sensor.parcel_aggregator_incoming_parcels
-        above: 0
+      - condition: template
+        value_template: "{{ out_for_delivery | count > 0 }}"
+      - or:
+          - condition: trigger
+            id: summary
+          - condition: time
+            after: "09:00:00"
+            before: "18:00:00"
     actions:
       - action: notify.mobile_app_michaels_iphone
         data:
-          title: "Parcels today"
-          message: >-
-            {% set by_carrier = state_attr('sensor.parcel_aggregator_incoming_parcels', 'by_carrier') or {} %}
-            {% set parcels = state_attr('sensor.parcel_aggregator_incoming_parcels', 'parcels') or [] %}
-            {%- for carrier, count in by_carrier.items() %}
-            {{ carrier }}: {{ count }}
-            {%- set senders = parcels | selectattr('carrier', 'eq', carrier)
-                                      | map(attribute='sender')
-                                      | reject('none')
-                                      | list %}
-            {%- if senders %}
-              • {{ senders | join('
-              • ') }}
-            {%- endif %}
+          title: "Out for delivery"
+          message: |-
+            {%- set lines = namespace(items=[]) %}
+            {%- for carrier in out_for_delivery | map(attribute='carrier') | unique | sort %}
+              {%- set parcels = out_for_delivery | selectattr('carrier', 'eq', carrier) | list %}
+              {%- set lines.items = lines.items + [carrier ~ ': ' ~ parcels | count] %}
+              {%- for sender in parcels | map(attribute='sender') | reject('none') %}
+                {%- set lines.items = lines.items + ['  • ' ~ sender] %}
+              {%- endfor %}
             {%- endfor %}
+            {{- lines.items | join('\n') }}
+          data:
+            tag: "parcels-out-for-delivery"
 
   - alias: Parcel delivered
     id: bb5070d1-7fb9-4e84-9336-b1660ec8d5b2
