@@ -130,7 +130,19 @@ automation:
               - lock.locks
       - service: homeassistant.turn_off
         entity_id: media_player.living_room_tv
-      - wait_template: "{{ is_state('binary_sensor.group_basement_presence', 'off') }}"
+      - if:
+          - condition: occupancy.is_detected
+            target:
+              floor_id: basement
+            options:
+              behavior: any
+        then:
+          - wait_for_trigger:
+              - trigger: occupancy.cleared
+                target:
+                  floor_id: basement
+                options:
+                  behavior: all
       - service: alarm_control_panel.alarm_arm_night
         target:
           entity_id: alarm_control_panel.alarmo
@@ -450,6 +462,10 @@ automation:
         entity_id: sun.sun
         attribute: elevation
         below: 0.25
+      - condition: template
+        value_template: >
+          {{ (trigger.to_state.attributes.open_sensors or {}).values()
+             | reject('eq', 'unavailable') | list | count > 0 }}
     actions:
       - service: light.turn_on
         entity_id: light.exterior_lights
