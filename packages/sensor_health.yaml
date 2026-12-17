@@ -1,0 +1,232 @@
+# Zigbee (Zigbee2MQTT) and Matter device health monitoring.
+#
+# Zigbee: requires Zigbee2MQTT `availability.enabled: true` so dead devices go
+# `unavailable` in HA, and the per-device `*_last_seen` sensors enabled
+# (Z2M creates them disabled by default).
+#
+# Matter: the Matter Server marks a node unavailable once it misses its
+# subscription reporting window. For sleepy battery (Thread/ICD) devices that
+# window can be up to ~1h, so detection is slower than Zigbee. Matter exposes
+# no last-seen timestamp, so there is no "stale" check for Matter.
+#
+# Devices labelled `ignore_device_health` on the device or any of its entities are skipped by every check.
+
+template:
+  - triggers:
+      - trigger: homeassistant
+        event: start
+        id: start
+      - trigger: time_pattern
+        minutes: /5
+    actions:
+      - variables:
+          ignored: >-
+            {%- set ns = namespace(d=[]) -%}
+            {%- for l in ['ignore_device_health'] -%}
+              {%- set ns.d = ns.d + label_devices(l)
+                   + label_entities(l) | map('device_id') | reject('none') | list -%}
+            {%- endfor -%}
+            {{ ns.d | unique | list }}
+          # Hold values for 20 min after HA start so restarts don't produce false alerts
+          started: "{{ state_attr('sensor.zigbee_offline_devices', 'started') }}"
+          starting: >-
+            {{ trigger.id == 'start'
+               or (started is not none and as_datetime(started) > now() - timedelta(minutes=20)) }}
+          bridge_online: "{{ is_state('binary_sensor.zigbee2mqtt_bridge_connection_state_3', 'on') }}"
+          # Z2M devices whose every MQTT entity has been unavailable for 10+ minutes
+          zigbee_offline: >-
+            {%- set mq = integration_entities('mqtt') -%}
+            {%- set ns = namespace(off=[]) -%}
+            {%- for d in mq | select('is_state', 'unavailable') | map('device_id') | reject('none') | unique -%}
+              {%- if 'zigbee2mqtt_0x' in (device_attr(d, 'identifiers') | string) and d not in ignored -%}
+                {%- set ents = expand(device_entities(d) | select('in', mq) | list) -%}
+                {%- if ents | count > 0
+                      and ents | rejectattr('state', 'eq', 'unavailable') | list | count == 0
+                      and (ents | map(attribute='last_changed') | max) < now() - timedelta(minutes=10) -%}
+                  {%- set ns.off = ns.off + [device_attr(d, 'name_by_user') or device_attr(d, 'name')] -%}
+                {%- endif -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {{ ns.off | sort }}
+          # Matter devices whose every Matter entity is unavailable.
+          # `now` = currently down (used for outage detection), `aged` = down 10+ minutes.
+          matter: >-
+            {%- set mt = integration_entities('matter') -%}
+            {%- set devs = mt | map('device_id') | reject('none') | unique | reject('in', ignored) | list -%}
+            {%- set ns = namespace(now=[], aged=[]) -%}
+            {%- for d in mt | select('is_state', 'unavailable') | map('device_id') | reject('none') | unique -%}
+              {%- if d in devs -%}
+                {%- set ents = expand(device_entities(d) | select('in', mt) | list) -%}
+                {%- if ents | count > 0 and ents | rejectattr('state', 'eq', 'unavailable') | list | count == 0 -%}
+                  {%- set name = device_attr(d, 'name_by_user') or device_attr(d, 'name') -%}
+                  {%- set ns.now = ns.now + [name] -%}
+                  {%- if (ents | map(attribute='last_changed') | max) < now() - timedelta(minutes=10) -%}
+                    {%- set ns.aged = ns.aged + [name] -%}
+                  {%- endif -%}
+                {%- endif -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {{ {'total': devs | count, 'now': ns.now | count, 'aged': ns.aged | sort} }}
+          # No connection entity exists for the Matter Server / Thread border router, so
+          # treat everything (or at least half and 3+ devices) dropping at once as an outage.
+          matter_down: >-
+            {{ matter.total > 0
+               and (matter.now == matter.total
+                    or (matter.now >= 3 and matter.now >= matter.total / 2)) }}
+    sensor:
+      - name: Zigbee Offline Devices
+        unique_id: a96e3ec7-082d-4fc2-986a-f1f6189130ca
+        icon: mdi:zigbee
+        # Also hold while the Z2M bridge is offline
+        state: >-
+          {{ this.state if (starting or not bridge_online) and this.state not in ['unknown', 'unavailable']
+             else zigbee_offline | count }}
+        attributes:
+          started: "{{ now().isoformat() if trigger.id == 'start' else started }}"
+          devices: >-
+            {{ this.attributes.get('devices', []) if starting or not bridge_online else zigbee_offline }}
+
+      - name: Matter Offline Devices
+        unique_id: 9c11a013-1d20-45ad-8de9-c8182be45db4
+        icon: mdi:wifi-strength-off-outline
+        # Also hold during a Matter/Thread outage (reported separately)
+        state: >-
+          {{ this.state if (starting or matter_down) and this.state not in ['unknown', 'unavailable']
+             else matter.aged | count }}
+        attributes:
+          devices: >-
+            {{ this.attributes.get('devices', []) if starting or matter_down else matter.aged }}
+    binary_sensor:
+      - name: Matter Network Outage
+        unique_id: 9d5769dc-5ff8-451a-920b-72b30b0166b3
+        device_class: problem
+        state: "{{ (this.state == 'on') if starting else matter_down }}"
+        attributes:
+          offline: "{{ matter.now }}"
+          total: "{{ matter.total }}"
+
+automation:
+  - alias: Device Offline
+    id: ee437eb8-7784-4b27-b929-9c314d7232a9
+    description: Notify when a Zigbee or Matter device goes offline or comes back
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: sensor.zigbee_offline_devices
+        attribute: devices
+        id: Zigbee
+      - trigger: state
+        entity_id: sensor.matter_offline_devices
+        attribute: devices
+        id: Matter
+    conditions:
+      - "{{ trigger.from_state is not none and trigger.from_state.state not in ['unknown', 'unavailable'] }}"
+    actions:
+      - variables:
+          before: "{{ trigger.from_state.attributes.get('devices', []) }}"
+          after: "{{ trigger.to_state.attributes.get('devices', []) }}"
+          went_offline: "{{ after | reject('in', before) | list }}"
+          # Devices that left the list because they were just labelled ignored aren't "back"
+          ignored_names: >-
+            {%- set ns = namespace(d=[]) -%}
+            {%- for l in ['ignore_device_health'] -%}
+              {%- set ns.d = ns.d + label_devices(l)
+                   + label_entities(l) | map('device_id') | reject('none') | list -%}
+            {%- endfor -%}
+            {%- set ids = ns.d | unique | list -%}
+            {{ ids | map('device_attr', 'name_by_user') | list + ids | map('device_attr', 'name') | list }}
+          came_back: "{{ before | reject('in', after) | reject('in', ignored_names) | list }}"
+      - if: "{{ went_offline | count > 0 }}"
+        then:
+          - action: notify.mobile_app_michaels_iphone
+            data:
+              title: "{{ trigger.id }} Device Offline"
+              message: "{{ went_offline | join(', ') }} stopped responding. Check battery or re-pair."
+              data:
+                tag: "{{ trigger.id | lower }}-offline"
+      - if: "{{ came_back | count > 0 }}"
+        then:
+          - action: notify.mobile_app_michaels_iphone
+            data:
+              title: "{{ trigger.id }} Device Back Online"
+              message: "{{ came_back | join(', ') }} is responding again."
+
+  - alias: Device Network Offline
+    id: f0c68847-194e-400c-9c62-2e74f906e4ad
+    description: Notify when Zigbee2MQTT or the Matter/Thread network is down
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.zigbee2mqtt_bridge_connection_state_3
+        to:
+          - "off"
+          - "unavailable"
+        for:
+          minutes: 10
+        id: zigbee
+      - trigger: state
+        entity_id: binary_sensor.matter_network_outage
+        to: "on"
+        for:
+          minutes: 10
+        id: matter
+    actions:
+      - choose:
+          - conditions: "{{ trigger.id == 'zigbee' }}"
+            sequence:
+              - action: notify.mobile_app_michaels_iphone
+                data:
+                  title: "Zigbee2MQTT Offline"
+                  message: "The Zigbee2MQTT bridge has been offline for 10 minutes."
+                  data:
+                    tag: "zigbee2mqtt-bridge"
+          - conditions: "{{ trigger.id == 'matter' }}"
+            sequence:
+              - action: notify.mobile_app_michaels_iphone
+                data:
+                  title: "Matter Network Offline"
+                  message: >-
+                    {{ state_attr('binary_sensor.matter_network_outage', 'offline') }} of
+                    {{ state_attr('binary_sensor.matter_network_outage', 'total') }} Matter devices
+                    have been unavailable for 10 minutes. Check the Matter Server and Thread border router.
+                  data:
+                    tag: "matter-network"
+
+  - alias: Device Daily Health Summary
+    id: 5adf66d8-22d3-4cd4-a15c-8f10ec190008
+    description: Daily report of offline Zigbee/Matter devices and Zigbee devices not seen in 26h
+    triggers:
+      - trigger: time
+        at: "09:00:00"
+    actions:
+      - variables:
+          zigbee_offline: "{{ state_attr('sensor.zigbee_offline_devices', 'devices') or [] }}"
+          matter_offline: "{{ state_attr('sensor.matter_offline_devices', 'devices') or [] }}"
+          matter_outage: "{{ is_state('binary_sensor.matter_network_outage', 'on') }}"
+          zigbee_stale: >-
+            {%- set ns = namespace(d=[], s=[]) -%}
+            {%- for l in ['ignore_device_health'] -%}
+              {%- set ns.d = ns.d + label_devices(l)
+                   + label_entities(l) | map('device_id') | reject('none') | list -%}
+            {%- endfor -%}
+            {%- for s in expand(integration_entities('mqtt') | select('match', 'sensor\..*_last_seen$') | list) -%}
+              {%- set d = device_id(s.entity_id) -%}
+              {%- set ts = as_datetime(s.state) -%}
+              {%- set name = device_attr(d, 'name_by_user') or device_attr(d, 'name') -%}
+              {%- if ts and ts < now() - timedelta(hours=26) and d not in ns.d and name not in zigbee_offline -%}
+                {%- set ns.s = ns.s + [name ~ ' (' ~ relative_time(ts) ~ ')'] -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {{ ns.s | sort }}
+          lines: >-
+            {%- set l = [] -%}
+            {%- if zigbee_offline | count > 0 %}{% set l = l + ['Zigbee offline: ' ~ zigbee_offline | join(', ')] %}{% endif -%}
+            {%- if zigbee_stale | count > 0 %}{% set l = l + ['Zigbee not seen in 26h: ' ~ zigbee_stale | join(', ')] %}{% endif -%}
+            {%- if matter_outage %}{% set l = l + ['Matter network outage in progress'] %}{% endif -%}
+            {%- if matter_offline | count > 0 %}{% set l = l + ['Matter offline: ' ~ matter_offline | join(', ')] %}{% endif -%}
+            {{ l }}
+      - if: "{{ lines | count > 0 }}"
+        then:
+          - action: notify.mobile_app_michaels_iphone
+            data:
+              title: "Device Health"
+              message: "{{ lines | join('\n') }}"
