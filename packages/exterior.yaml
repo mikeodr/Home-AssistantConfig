@@ -311,7 +311,8 @@ automation:
           area_id: garage
         options:
           behavior: each
-          for: '01:00:00'
+          for:
+            hours: 1
           threshold:
             type: below
             value:
