@@ -7,33 +7,6 @@ input_boolean:
     name: Basement Side Shades Hold Closed
     icon: mdi:blinds
 
-timer:
-  basement_lights_off:
-    name: Turn off basement lights
-    duration: 00:10:00
-    restore: true
-
-template:
-  - binary_sensor:
-      - name: "Basement Sun Glare Active"
-        unique_id: basement_sun_glare_active
-        delay_off:
-          minutes: 10
-        state: >
-          {% set elev = state_attr('sun.sun', 'elevation') | float(0) %}
-          {% set irr = states('sensor.outside_tempest_irradiance') | float(0) %}
-          {% set indoor_lux = states('sensor.apollo_msr_2_b30714_ltr390_light') | float(none) %}
-          {% set low = [60, [85, (180 * sin(elev * pi / 180)) | round(0)] | min] | max %}
-          {% set high_fallback = [85, [130, (240 * sin(elev * pi / 180)) | round(0)] | min] | max %}
-          {% if indoor_lux is not none and indoor_lux > 15 %}
-            true
-          {% elif indoor_lux is none and irr > high_fallback %}
-            true
-          {% elif irr < low %}
-            false
-          {% else %}
-            {{ this.state == 'on' }}
-          {% endif %}
 automation:
   - alias: Basement Auto Lights Enable/Disable
     id: 643e3840-0a08-4883-a940-4a6f1b957387
@@ -128,10 +101,8 @@ automation:
             entity_id: binary_sensor.basement_hall_motion_occupancy
             to: "on"
           - platform: state
-            entity_id: sensor.basement_fp1_presence_event
-            to:
-              - "enter"
-              - "approach"
+            entity_id: binary_sensor.basement_everything_presence_pro_e8e468_motion
+            to: "on"
         timeout:
           minutes: 5
         continue_on_timeout: false
@@ -139,39 +110,32 @@ automation:
         entity_id: light.basement_hall
 
   # Room presence turns room lights on; the whole basement turns off
-  # 10 min (timer) after it is fully empty. Disabled by manual switch use.
+  # 10 min after every basement occupancy sensor is clear. Disabled by manual switch use.
   - alias: Basement Light Presence Control
     id: 4d5f4993-7ff3-4473-9917-615148d7d676
     trace:
       stored_traces: 30
-    mode: queued
+    mode: restart
     triggers:
-      - trigger: state
-        entity_id: binary_sensor.group_basement_presence
-        from: "off"
-        to: "on"
+      # Any occupancy sensor in the basement sees someone: cancel a pending off
+      - trigger: occupancy.detected
+        target:
+          area_id: basement
+          exclude:
+            device_id:
+              - 8144d4ec2c7e4d9a93f04c2a0cb6c23f
+        options:
+          behavior: first
         id: room_occupied
-      - trigger: state
-        entity_id: sensor.basement_fp1_presence_event
-        to:
-          - "enter"
-          - "approach"
-        id: room_occupied
-      - trigger: state
-        entity_id: binary_sensor.full_basement_presence
-        from: "on"
-        to: "off"
+      # Every occupancy sensor in the basement clear for 10 min
+      - trigger: occupancy.cleared
+        target:
+          floor_id: basement
+        options:
+          behavior: all
+          for:
+            minutes: 10
         id: basement_empty
-      - trigger: state
-        entity_id: binary_sensor.full_basement_presence
-        from: "off"
-        to: "on"
-        id: basement_occupied
-      - trigger: event
-        event_type: timer.finished
-        event_data:
-          entity_id: timer.basement_lights_off
-        id: timer_finished
     conditions:
       - condition: state
         entity_id: input_boolean.basement_auto_lights
@@ -189,39 +153,21 @@ automation:
                     entity_id: media_player.basement
                     state: "playing"
             sequence:
-              - action: timer.cancel
-                target:
-                  entity_id: timer.basement_lights_off
               - action: light.turn_on
                 target:
-                  floor_id: basement
+                  area_id: basement
                   exclude:
                     entity_id:
                       - light.home_assistant_voice_092541_led_ring
-                      - light.apollo_msr_2_b30714_rgb_light
+                      - light.salt_sensor_status_light
                       - light.basement_storage
+                      - light.basement_everything_presence_pro_e8e468_led
+                      - light.basement_everything_presence_pro_e8e468_static_presence_led
                 data:
                   transition: 3
           - conditions:
               - condition: trigger
-                id: basement_occupied
-            sequence:
-              - action: timer.cancel
-                target:
-                  entity_id: timer.basement_lights_off
-          - conditions:
-              - condition: trigger
                 id: basement_empty
-            sequence:
-              - action: timer.start
-                target:
-                  entity_id: timer.basement_lights_off
-          - conditions:
-              - condition: trigger
-                id: timer_finished
-              - condition: state
-                entity_id: binary_sensor.full_basement_presence
-                state: "off"
             sequence:
               - action: light.turn_off
                 target:
@@ -235,7 +181,19 @@ automation:
       - platform: time
         at: "23:00:00"
     action:
-      - wait_template: "{{ is_state('binary_sensor.group_basement_presence', 'off') }}"
+      - if:
+          - condition: occupancy.is_detected
+            target:
+              floor_id: basement
+            options:
+              behavior: any
+        then:
+          - wait_for_trigger:
+              - trigger: occupancy.cleared
+                target:
+                  floor_id: basement
+                options:
+                  behavior: all
       - service: light.turn_off
         target:
           label_id: basement_lights
@@ -368,16 +326,20 @@ automation:
   - alias: Basement Space Heater Control
     id: basement_space_heater_control
     triggers:
-      - platform: state
-        entity_id: binary_sensor.group_basement_presence
-        to: "on"
+      - trigger: occupancy.detected
+        target:
+          area_id: basement
+        options:
+          behavior: first
         id: turn_on
-      - platform: state
-        entity_id: binary_sensor.group_basement_presence
-        to: "off"
+      - trigger: occupancy.cleared
+        target:
+          area_id: basement
+        options:
+          behavior: all
+          for:
+            minutes: 5
         id: turn_off
-        for:
-          minutes: 5
       - platform: template
         value_template: "{{ 'armed_' in states('alarm_control_panel.alarmo') }}"
         id: turn_off
@@ -475,12 +437,14 @@ automation:
   - alias: Open basement shades workdays in the morning
     id: 01d6fd62-8e7a-4999-ad09-0175fbb0b719
     triggers:
-      - platform: state
-        entity_id: binary_sensor.apollo_msr_2_b30714_radar_target
-        to: "on"
-      - platform: state
-        entity_id: binary_sensor.basement_presence
-        to: "on"
+      - trigger: occupancy.detected
+        target:
+          area_id: basement
+          exclude:
+            device_id:
+              - 8144d4ec2c7e4d9a93f04c2a0cb6c23f
+        options:
+          behavior: first
     conditions:
       - condition: time
         after: "08:00:00"
