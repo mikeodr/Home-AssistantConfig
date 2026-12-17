@@ -29,58 +29,58 @@ automation:
   - alias: Christmas Tree lights on when living room occupied
     id: 22469b60-7cff-404a-95b1-fb45bfe0e39c
     triggers:
-      - platform: state
-        entity_id: binary_sensor.living_room_occupancy
-        to: "on"
+      - trigger: occupancy.detected
+        target:
+          area_id: living_room
+        options:
+          behavior: first
         id: turn_on
-      - platform: state
-        entity_id: binary_sensor.living_room_occupancy
-        to: "off"
-        for:
-          minutes: 30
+      - trigger: occupancy.cleared
+        target:
+          area_id: living_room # Living Room
+        options:
+          behavior: all
+          for:
+            minutes: 5
         id: turn_off
-      - platform: event
+      - trigger: event
         event_type: "ios_wakeup_event"
         id: turn_on
-      - platform: zone
+      - trigger: zone
         entity_id:
           - person.mike
           - person.tiff
         zone: zone.home
         event: enter
         id: turn_on
-      - platform: state
-        entity_id: alarm_control_panel.alarmo
-        to:
-          - armed_night
-          - armed_vacation
-          - armed_away
+      - trigger: alarm_control_panel.armed
+        target:
+          entity_id: alarm_control_panel.alarmo
         id: turn_off
-    condition:
-      - condition: template
-        value_template: "{{ now().month in [11, 12, 1] }}"
-      - condition: time
-        after: "06:00:00"
-        before: "22:30:00"
-      - condition: state
-        entity_id: alarm_control_panel.alarmo
-        state: "disarmed"
     actions:
-      choose:
-        - conditions:
-            - condition: trigger
-              id: turn_on
-          sequence:
-            - service: light.turn_on
-              target:
-                label_id: christmas_tree
-        - conditions:
-            - condition: trigger
-              id: turn_off
-          sequence:
-            - service: light.turn_off
-              target:
-                label_id: christmas_tree
+      - choose:
+          - conditions:
+              - condition: trigger
+                id: turn_on
+              - condition: alarm_control_panel.is_disarmed
+                target:
+                  entity_id: alarm_control_panel.alarmo
+              - condition: template
+                value_template: "{{ now().month in [11, 12, 1] }}"
+              - condition: time
+                after: "06:00:00"
+                before: "22:30:00"
+            sequence:
+              - action: light.turn_on
+                target:
+                  label_id: christmas_tree
+          - conditions:
+              - condition: trigger
+                id: turn_off
+            sequence:
+              - action: light.turn_off
+                target:
+                  label_id: christmas_tree
 
   - alias: Christmas Tree off at bedtime
     id: ecb58d41-3465-4c63-bd4e-55cc9f1fb8b4
