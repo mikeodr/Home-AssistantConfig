@@ -186,6 +186,44 @@ automation:
       - service: switch.turn_off
         entity_id: switch.paper_printer_power
 
+  # IPP only finishes setting up while the printer answers; once loaded it
+  # stays loaded when the printer goes off again.
+  - alias: Wake paper printer so IPP sets up after restart
+    id: energy_wake_paper_printer_after_restart
+    mode: single
+    triggers:
+      - trigger: homeassistant
+        event: start
+    conditions:
+      - condition: state
+        entity_id: switch.paper_printer_power
+        state: "off"
+      - condition: state
+        entity_id: sensor.brother_hl_l2360d_series
+        state: unavailable
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: alarm_control_panel.alarmo
+            state:
+              - armed_night
+              - armed_vacation
+    actions:
+      - action: switch.turn_on
+        target:
+          entity_id: switch.paper_printer_power
+      - delay: "00:01:30"
+      # Skip the setup retry backoff instead of waiting for the next attempt
+      - action: homeassistant.reload_config_entry
+        target:
+          entity_id: sensor.brother_hl_l2360d_series
+      - wait_template: >-
+          {{ states('sensor.brother_hl_l2360d_series') == 'idle' }}
+        timeout: "00:05:00"
+      - action: switch.turn_off
+        target:
+          entity_id: switch.paper_printer_power
+
   - alias: Save powerwall on holidays
     id: energy_save_powerwall_on_holidays
     triggers:
