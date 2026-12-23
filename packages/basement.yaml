@@ -131,6 +131,9 @@ automation:
       - trigger: occupancy.cleared
         target:
           floor_id: basement
+          exclude:
+            device_id:
+              - 8144d4ec2c7e4d9a93f04c2a0cb6c23f
         options:
           behavior: all
           for:
@@ -192,6 +195,9 @@ automation:
               - trigger: occupancy.cleared
                 target:
                   floor_id: basement
+                  exclude:
+                    device_id:
+                      - 8144d4ec2c7e4d9a93f04c2a0cb6c23f
                 options:
                   behavior: all
       - service: light.turn_off
@@ -329,18 +335,22 @@ automation:
       - trigger: occupancy.detected
         target:
           area_id: basement
+          exclude:
+            device_id:
+              - 8144d4ec2c7e4d9a93f04c2a0cb6c23f
         options:
           behavior: first
         id: turn_on
       - trigger: occupancy.cleared
         target:
           area_id: basement
+          exclude:
+            device_id:
+              - 8144d4ec2c7e4d9a93f04c2a0cb6c23f
         options:
           behavior: all
-          for:
-            minutes: 5
         id: turn_off
-      - platform: template
+      - trigger: template
         value_template: "{{ 'armed_' in states('alarm_control_panel.alarmo') }}"
         id: turn_off
     actions:
@@ -427,8 +437,6 @@ automation:
         entity_id: alarm_control_panel.alarmo
         to: "armed_night"
     actions:
-      - service: input_boolean.turn_off
-        entity_id: input_boolean.upstairs_blinds_open
       - service: input_boolean.turn_on
         entity_id: input_boolean.basement_side_shades_hold
       - service: cover.close_cover
