@@ -110,7 +110,7 @@ automation:
               target:
                 entity_id: input_boolean.upstairs_blinds_open
 
-  - alias: Close Stairs Blinds at Girls Bedtime
+  - alias: Close Blinds at Girls Bedtime
     id: 56d26278-744b-4383-9b91-600fb8bbcc39
     triggers:
       - platform: time
@@ -118,6 +118,8 @@ automation:
       - platform: sun
         event: sunset
     actions:
+      - service: input_boolean.turn_off
+        entity_id: input_boolean.upstairs_blinds_open
       - service: cover.close_cover
         target:
           entity_id: 
