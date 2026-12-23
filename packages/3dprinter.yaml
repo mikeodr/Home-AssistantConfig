@@ -1,0 +1,64 @@
+automation:
+  - alias: Basement EP Pro - Ignore 3D printer while printing
+    id: c90ad0ed-cc28-4de3-9801-b202f4ced2ef
+    description: >-
+      While the P1S prints or the basement air purifier runs: polygon exclusion
+      around the printer and purifier for the LD2450 tracking sensor, and the
+      SEN0609 static sensor switched off (it has no zones and the purifier trips
+      it). Restores both afterwards.
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: sensor.p1s_01p00c5a1800662_print_status
+        not_to: [unavailable, unknown]
+      - trigger: state
+        entity_id: switch.basement_air_purifier
+        to: ["on", "off"]
+      - trigger: homeassistant
+        event: start
+      - trigger: event
+        event_type: automation_reloaded
+    variables:
+      printing: >-
+        {{
+          states('sensor.p1s_01p00c5a1800662_print_status') in [
+            'prepare',
+            'running',
+            'pause'
+          ]
+        }}
+      purifier_on: "{{ is_state('switch.basement_air_purifier', 'on') }}"
+      masked: "{{ printing or purifier_on }}"
+      exclusion: "{{ '-500:0;1100:0;1100:1250;-500:1250' if masked else '' }}"
+    actions:
+      - action: text.set_value
+        target:
+          entity_id: text.basement_everything_presence_pro_e8e468_polygon_exclusion_1
+        data:
+          value: "{{ exclusion }}"
+      # One-time cleanup: put the static min range back to 0.6 m
+      - if:
+          - condition: template
+            value_template: >-
+              {{
+                states(
+                  'number.basement_everything_presence_pro_e8e468_static_presence_min_range'
+                )
+                  | float(0) != 0.6
+              }}
+        then:
+          - action: number.set_value
+            target:
+              entity_id: number.basement_everything_presence_pro_e8e468_static_presence_min_range
+            data:
+              value: 0.6
+          - delay:
+              seconds: 1
+          - action: button.press
+            target:
+              entity_id: button.basement_everything_presence_pro_e8e468_apply_static_range_settings
+          - delay:
+              seconds: 6
+      - action: "{{ 'switch.turn_off' if masked else 'switch.turn_on' }}"
+        target:
+          entity_id: switch.basement_everything_presence_pro_e8e468_static_presence_sensor_enable
