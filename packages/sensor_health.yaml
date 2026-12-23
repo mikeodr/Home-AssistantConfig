@@ -28,7 +28,10 @@ template:
             {%- endfor -%}
             {{ ns.d | unique | list }}
           # Hold values for 20 min after HA start so restarts don't produce false alerts
-          started: "{{ state_attr('sensor.zigbee_offline_devices', 'started') }}"
+          # Stored on both sensors so one failing to load doesn't disable the hold
+          started: >-
+            {{ state_attr('sensor.matter_offline_devices', 'started')
+               or state_attr('sensor.zigbee_offline_devices', 'started') }}
           starting: >-
             {{ trigger.id == 'start'
                or (started is not none and as_datetime(started) > now() - timedelta(minutes=20)) }}
@@ -94,6 +97,7 @@ template:
           {{ this.state if (starting or matter_down) and this.state not in ['unknown', 'unavailable']
              else matter.aged | count }}
         attributes:
+          started: "{{ now().isoformat() if trigger.id == 'start' else started }}"
           devices: >-
             {{ this.attributes.get('devices', []) if starting or matter_down else matter.aged }}
     binary_sensor:
@@ -120,7 +124,12 @@ automation:
         attribute: devices
         id: Matter
     conditions:
-      - "{{ trigger.from_state is not none and trigger.from_state.state not in ['unknown', 'unavailable'] }}"
+      # Ignore the sensor itself going unavailable/unknown (reloads, restarts), otherwise
+      # its empty device list looks like every device came back
+      - >-
+        {{ trigger.from_state is not none and trigger.to_state is not none
+           and trigger.from_state.state not in ['unknown', 'unavailable']
+           and trigger.to_state.state not in ['unknown', 'unavailable'] }}
     actions:
       - variables:
           before: "{{ trigger.from_state.attributes.get('devices', []) }}"
