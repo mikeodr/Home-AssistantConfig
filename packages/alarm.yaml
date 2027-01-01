@@ -89,6 +89,51 @@ automation:
           - service: alarm_control_panel.alarm_{{ 'disarm' if trigger.id == 'arrive' else 'arm_away' }}
             target:
               entity_id: alarm_control_panel.alarmo
+          - if:
+              - condition: trigger
+                id: leave
+            then:
+              - wait_template: "{{ states('alarm_control_panel.alarmo') in ['arming', 'armed_away'] }}"
+                timeout: "00:00:10"
+              - if:
+                  - condition: state
+                    entity_id: alarm_control_panel.alarmo
+                    state: arming
+                then:
+                  - wait_for_trigger:
+                      - platform: state
+                        entity_id: alarm_control_panel.alarmo
+                        to:
+                          - armed_away
+                          - disarmed
+                    timeout:
+                      seconds: "{{ state_attr('alarm_control_panel.alarmo', 'delay') | int(0) + 30 }}"
+              - if:
+                  - condition: template
+                    value_template: >
+                      {% set s = states('alarm_control_panel.alarmo') %}
+                      {{ s != 'armed_away' and not (
+                           s == 'disarmed' and wait.trigger is defined and wait.trigger is not none
+                           and not state_attr('alarm_control_panel.alarmo', 'open_sensors')) }}
+                then:
+                  - service: notify.mobile_app_michaels_iphone
+                    data:
+                      title: "🚨 Alarm Failed to Arm 🚨"
+                      message: >
+                        Alarmo is {{ states('alarm_control_panel.alarmo') }}.
+                        {%- set open = state_attr('alarm_control_panel.alarmo', 'open_sensors') or {} %}
+                        {%- if open %}
+                        Open sensors:
+                        {%- for k, v in open.items() %}
+                        {{ state_attr(k, 'friendly_name') or k }}: {{ v }}
+                        {%- endfor %}
+                        {%- endif %}
+                      data:
+                        tag: "alarmo-failed-to-arm"
+                        url: /dashboard-security/home
+                        clickAction: /dashboard-security/home
+                        push:
+                          interruption-level: critical
       - if:
           - condition: trigger
             id: arrive
@@ -97,8 +142,7 @@ automation:
             entity_id: select.my_ecobee_current_mode
             data:
               option: home
-    mode: single
-    max_exceeded: silent
+    mode: restart
 
   - alias: Auto Arm Alarm Night
     id: alarm_auto_arm_night_mode
