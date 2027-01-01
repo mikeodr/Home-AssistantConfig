@@ -170,6 +170,9 @@ automation:
                 - condition: state
                   entity_id: calendar.ontario_holidays
                   state: "on"
+                - condition: state
+                  entity_id: binary_sensor.workday_sensor
+                  state: "off"
           sequence:
             - service: homeassistant.turn_on
               entity_id: switch.entertainment_switch_relay
