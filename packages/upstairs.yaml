@@ -1,3 +1,13 @@
+template:
+  - binary_sensor:
+      - unique_id: upstairs_blinds_paused
+        default_entity_id: binary_sensor.upstairs_blinds_paused
+        name: Upstairs Blinds Paused
+        icon: mdi:blinds-horizontal-closed
+        state: >
+          {{ is_state('input_boolean.nap_mode', 'on')
+             or is_state('switch.main_bed_white_noise', 'on') }}
+
 automation:
   - alias: Evening Convenience Control
     id: upstairs_evening_convenience_control
@@ -28,7 +38,7 @@ automation:
         before: "04:00:00"
     actions:
       - event: goodnight_event
-  
+
   - alias: Upstairs Fast Blinds Controls
     id: d6e5e192-3455-408f-bb3e-663c02e71569
     mode: single
@@ -78,37 +88,40 @@ automation:
         id: open_blinds
     conditions:
       - not:
-        - condition: state
-          entity_id: alarm_control_panel.alarmo
-          state: "armed_night"
+          - condition: state
+            entity_id: alarm_control_panel.alarmo
+            state: "armed_night"
     actions:
       - choose:
-        - conditions:
-            - condition: trigger
-              id: close_blinds
-          sequence:
-            - action: cover.close_cover
-              target:
-                floor_id: top_floor
-            - action: input_boolean.turn_off
-              target:
-                entity_id: input_boolean.upstairs_blinds_open
-        - conditions:
-            - condition: trigger
-              id: open_blinds
-          sequence:
-            - action: cover.open_cover
-              target:
-                floor_id: top_floor
-                exclude:
-                  entity_id:
+          - conditions:
+              - condition: trigger
+                id: close_blinds
+            sequence:
+              - action: cover.close_cover
+                target:
+                  floor_id: top_floor
+              - action: input_boolean.turn_off
+                target:
+                  entity_id: input_boolean.upstairs_blinds_open
+          - conditions:
+              - condition: trigger
+                id: open_blinds
+              - condition: time
+                after: "08:00:00"
+                before: "19:00:00"
+            sequence:
+              - action: cover.open_cover
+                target:
+                  floor_id: top_floor
+                  exclude:
+                    entity_id:
                       - cover.front_bedroom_cover
                       - cover.girls_room_cover
                       - cover.stairs_lower_cover
                       - cover.stairs_upper_cover
-            - action: input_boolean.turn_on
-              target:
-                entity_id: input_boolean.upstairs_blinds_open
+              - action: input_boolean.turn_on
+                target:
+                  entity_id: input_boolean.upstairs_blinds_open
 
   - alias: Close Blinds at Girls Bedtime
     id: 56d26278-744b-4383-9b91-600fb8bbcc39
@@ -122,7 +135,7 @@ automation:
         entity_id: input_boolean.upstairs_blinds_open
       - service: cover.close_cover
         target:
-          entity_id: 
+          entity_id:
             - cover.stairs_covers
             - cover.main_bedroom_cover_right
       - if:
@@ -145,3 +158,33 @@ automation:
         entity_id:
           - cover.main_bath_cover
           - cover.girls_bathroom_cover
+
+  - alias: Upstairs Adaptive Cover Pause
+    id: upstairs_adaptive_cover_pause
+    description: >-
+      Idempotent. Turns off Adaptive Cover Pro automatic control for the
+      upstairs blinds while nap mode or the main bedroom white noise is on,
+      and turns it back on when both are off.
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.upstairs_blinds_paused
+        not_to:
+          - unavailable
+          - unknown
+      - trigger: homeassistant
+        event: start
+      - trigger: event
+        event_type: automation_reloaded
+    actions:
+      - action: >
+          {{
+            'switch.turn_off'
+            if is_state('binary_sensor.upstairs_blinds_paused', 'on')
+            else 'switch.turn_on'
+          }}
+        target:
+          entity_id:
+            - switch.front_bedroom_automatic_control
+            - switch.girls_room_automatic_control
+            - switch.stairs_lower_automatic_control
